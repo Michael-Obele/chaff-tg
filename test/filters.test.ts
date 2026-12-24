@@ -596,6 +596,31 @@ describe("match", () => {
     }
   });
 
+  test("keyword: trade matches compounds and the trading word family", () => {
+    const titled = (title: string, username: string | null = null) => ({
+      ...chat(-1001),
+      title,
+      username,
+    });
+    for (const title of [
+      "TradeSafe",
+      "SafeTrade",
+      "Trade Safe Official",
+      "TRADING signals",
+      "TraderHub",
+    ]) {
+      const m = match(titled(title), filters({ keyword: ["trade"] }), NOW);
+      expect(m.ok).toBe(true);
+      expect(m.why).toEqual(["keyword:trade"]);
+    }
+    // Username-only compound, and the reverse direction.
+    expect(match(titled("x", "safetrade_official"), filters({ keyword: ["trade"] }), NOW).ok).toBe(
+      true,
+    );
+    expect(match(titled("TradeSafe"), filters({ keyword: ["trading"] }), NOW).ok).toBe(true);
+    expect(match(titled("Crypto talk"), filters({ keyword: ["trade"] }), NOW).ok).toBe(false);
+  });
+
   test("is pure: no mutation, deterministic for the same arguments", () => {
     const frozen = Object.freeze({ ...chat(-1001) });
     const f = filters({ keyword: ["signal"], inactiveDays: 365 });

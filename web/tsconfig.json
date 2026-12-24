@@ -1,21 +1,14 @@
 {
-	"extends": "$app/tsconfig",
-	"compilerOptions": {
-		"strict": true,
-		"paths": {
-			"@core/*": [
-				"../src/core/*"
-			],
-			"#lib": [
-				"./src/lib/index.ts"
-			],
-			"#lib/*": [
-				"./src/lib/*"
-			]
-		}
-	},
-	"include": [
-		"src",
-		"vite.config.ts"
-	]
+  "extends": "$app/tsconfig",
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "$lib": ["./src/lib/index.ts"],
+      "$lib/*": ["./src/lib/*"],
+      "@core/*": ["../src/core/*"],
+      "#lib": ["./src/lib/index.ts"],
+      "#lib/*": ["./src/lib/*"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
 }

@@ -26,6 +26,21 @@ function activeTerms(terms: string[]): string[] {
   return terms.filter((t) => t.trim() !== "");
 }
 
+/** Word-family aliases: "trade" and "trading" share no substring, so neither
+ * contains the other; compounds like TradeSafe/SafeTrade already hit via
+ * plain substring. Matched under the term the user typed. */
+const ALIASES: Record<string, readonly string[]> = {
+  trade: ["trading", "trader", "trades"],
+  trading: ["trade", "trader"],
+  trader: ["trade", "trading"],
+};
+
+/** The term plus its word-family aliases, all lowercased for containment. */
+function variants(term: string): string[] {
+  const t = term.toLowerCase();
+  return [t, ...(ALIASES[t] ?? [])];
+}
+
 /**
  * The verdict for one chat against every active filter.
  *
@@ -40,10 +55,13 @@ export function match(chat: ChatRecord, f: Filters, now: Date): Match {
 
   const title = chat.title.toLowerCase();
   const username = chat.username === null ? null : chat.username.toLowerCase();
-  /** First term contained in the title or username, or undefined. */
+  /**
+   * First term contained in the title or username, or undefined. A term with
+   * word-family aliases hits on any alias too, but reports the typed term.
+   */
   const hit = (terms: string[]): string | undefined =>
-    terms.find(
-      (t) => title.includes(t.toLowerCase()) || (username?.includes(t.toLowerCase()) ?? false),
+    terms.find((t) =>
+      variants(t).some((v) => title.includes(v) || (username?.includes(v) ?? false)),
     );
 
   if (f.types !== null) {

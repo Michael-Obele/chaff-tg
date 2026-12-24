@@ -4,6 +4,7 @@
   import { adminSession, adminSignIn } from "#lib/auth-client";
   import { info, step as trace } from "#lib/log";
   import ThemeToggle from "#lib/components/ThemeToggle.svelte";
+  import PasswordInput from "#lib/components/PasswordInput.svelte";
 
   let email = $state("");
   let password = $state("");
@@ -68,13 +69,7 @@
 
       <div class="space-y-1.5">
         <label class="text-sm font-medium" for="password">Password</label>
-        <input
-          id="password"
-          type="password"
-          autocomplete="current-password"
-          bind:value={password}
-          class="h-10 w-full rounded-md border border-input bg-background px-3 text-sm transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        />
+        <PasswordInput id="password" autocomplete="current-password" bind:value={password} />
       </div>
 
       <button

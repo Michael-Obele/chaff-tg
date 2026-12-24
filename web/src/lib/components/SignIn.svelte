@@ -3,6 +3,7 @@
   import { session } from "#lib/session.svelte";
   import { PHONE } from "#lib/env";
   import { info, step as trace } from "#lib/log";
+  import PasswordInput from "#lib/components/PasswordInput.svelte";
 
   let value = $state(PHONE);
 
@@ -79,15 +80,24 @@
     <form class="space-y-4" onsubmit={submit}>
       <div class="space-y-1.5">
         <label class="text-sm font-medium" for="prompt">{copy.label}</label>
-        <input
-          id="prompt"
-          type={copy.type}
-          inputmode={step === "phone" ? "tel" : undefined}
-          autocomplete={step === "password" ? "current-password" : "one-time-code"}
-          placeholder={copy.placeholder}
-          bind:value
-          class="h-10 w-full rounded-md border border-input bg-background px-3 text-sm transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        />
+        {#if step === "password"}
+          <PasswordInput
+            id="prompt"
+            autocomplete="current-password"
+            placeholder={copy.placeholder}
+            bind:value
+          />
+        {:else}
+          <input
+            id="prompt"
+            type={copy.type}
+            inputmode={step === "phone" ? "tel" : undefined}
+            autocomplete="one-time-code"
+            placeholder={copy.placeholder}
+            bind:value
+            class="h-10 w-full rounded-md border border-input bg-background px-3 text-sm transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          />
+        {/if}
         <p class="text-xs text-muted-foreground">{copy.hint}</p>
       </div>
       <button

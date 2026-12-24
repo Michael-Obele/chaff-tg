@@ -8,6 +8,7 @@
   import Review from "#lib/components/Review.svelte";
   import Results from "#lib/components/Results.svelte";
   import ThemeToggle from "#lib/components/ThemeToggle.svelte";
+  import { Skeleton } from "#lib/components/ui/skeleton";
 
   let selection = $state<Set<number>>(new Set());
   let mode = $state<"list" | "review">("list");
@@ -72,21 +73,30 @@
   </header>
 
   {#if gate === "checking"}
-    <p class="py-16 text-center text-sm text-muted-foreground">Checking your session…</p>
+    <div class="flex flex-col items-center gap-3 py-16" aria-busy="true">
+      <Skeleton class="h-4 w-48" />
+      <p class="text-center text-sm text-muted-foreground">Checking your session…</p>
+    </div>
   {:else if session.phase === "setup" || session.phase === "signin"}
     <SignIn />
   {:else if session.phase === "loading"}
-    <p class="py-16 text-center text-sm text-muted-foreground">
-      Reading your dialogs… {session.loaded.toLocaleString()} so far
-    </p>
+    <div class="flex flex-col items-center gap-3 py-16" aria-busy="true">
+      <Skeleton class="h-4 w-64" />
+      <p class="text-center text-sm text-muted-foreground">
+        Reading your dialogs… {session.loaded.toLocaleString()} so far
+      </p>
+    </div>
   {:else if session.phase === "ready" && mode === "list"}
     <ChatList dialogs={session.dialogs} {selection} onReview={() => (mode = "review")} />
   {:else if session.phase === "ready" && mode === "review"}
     <Review chats={chosen} onBack={() => (mode = "list")} onLeave={leaveNow} />
   {:else if session.phase === "leaving"}
-    <p class="py-16 text-center text-sm text-muted-foreground">
-      Leaving… {session.results.length} of {chosen.length} done
-    </p>
+    <div class="flex flex-col items-center gap-3 py-16" aria-busy="true">
+      <Skeleton class="h-4 w-56" />
+      <p class="text-center text-sm text-muted-foreground">
+        Leaving… {session.results.length} of {chosen.length} done
+      </p>
+    </div>
   {:else if session.phase === "done"}
     <Results results={session.results} onDone={reset} />
   {/if}
