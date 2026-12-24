@@ -9,6 +9,7 @@
   import Results from "#lib/components/Results.svelte";
   import ThemeToggle from "#lib/components/ThemeToggle.svelte";
   import { Skeleton } from "#lib/components/ui/skeleton";
+  import { Progress } from "#lib/components/ui/progress";
 
   let selection = $state<Set<number>>(new Set());
   let mode = $state<"list" | "review">("list");
@@ -82,6 +83,7 @@
   {:else if session.phase === "loading"}
     <div class="flex flex-col items-center gap-3 py-16" aria-busy="true">
       <Skeleton class="h-4 w-64" />
+      <Progress class="w-64" aria-label="Reading dialogs" />
       <p class="text-center text-sm text-muted-foreground">
         Reading your dialogs… {session.loaded.toLocaleString()} so far
       </p>
@@ -93,6 +95,11 @@
   {:else if session.phase === "leaving"}
     <div class="flex flex-col items-center gap-3 py-16" aria-busy="true">
       <Skeleton class="h-4 w-56" />
+      <Progress
+        class="w-64"
+        aria-label="Leaving chats"
+        value={chosen.length ? Math.round((session.results.length / chosen.length) * 100) : 0}
+      />
       <p class="text-center text-sm text-muted-foreground">
         Leaving… {session.results.length} of {chosen.length} done
       </p>

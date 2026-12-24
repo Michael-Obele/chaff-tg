@@ -15,6 +15,8 @@
 	} from '#lib/filters';
 	import { Button } from '#lib/components/ui/button';
 	import { Checkbox } from '#lib/components/ui/checkbox';
+	import { Switch } from '#lib/components/ui/switch';
+	import { Separator } from '#lib/components/ui/separator';
 	import { Badge } from '#lib/components/ui/badge';
 	import { Input } from '#lib/components/ui/input';
 	import SearchIcon from '@lucide/svelte/icons/search';
@@ -177,14 +179,16 @@
 				<SearchIcon />
 				<span class="hidden sm:inline">Search</span>
 			</Button>
-			<label class="flex min-h-11 cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-				<Checkbox bind:checked={onlyMatches} aria-label="Matched only" />
+			<label for="matched-only" class="flex min-h-11 cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+				<Switch id="matched-only" bind:checked={onlyMatches} aria-label="Matched only" />
 				matched only
 			</label>
 			{#if keyword.trim() !== appliedKeyword}
 				<p class="basis-full text-xs text-muted-foreground">Press Search to apply</p>
 			{/if}
 		</form>
+
+		<Separator />
 
 		<fieldset class="flex flex-wrap items-center gap-1.5">
 			<legend class="mr-1 text-xs font-medium text-muted-foreground">Type</legend>
