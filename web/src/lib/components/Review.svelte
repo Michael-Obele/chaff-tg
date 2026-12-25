@@ -2,6 +2,7 @@
 	import type { ChatRecord } from '@core/types';
 	import { Button } from '#lib/components/ui/button';
 	import { Input } from '#lib/components/ui/input';
+	import { Label } from '#lib/components/ui/label';
 
 	let {
 		chats,
@@ -44,7 +45,7 @@
 	</ul>
 
 	<div class="flex flex-col gap-2">
-		<label class="text-sm font-medium" for="confirm">Type "{ARMED}"</label>
+		<Label for="confirm">Type "{ARMED}"</Label>
 		<Input
 			id="confirm"
 			bind:value={confirmWord}

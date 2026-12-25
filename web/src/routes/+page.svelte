@@ -7,11 +7,30 @@
   import ChatList from "#lib/components/ChatList.svelte";
   import Review from "#lib/components/Review.svelte";
   import Results from "#lib/components/Results.svelte";
-  import ThemeToggle from "#lib/components/ThemeToggle.svelte";
+  import AppBar from "#lib/components/AppBar.svelte";
+  import { Button } from "#lib/components/ui/button";
+  import LogOut from "@lucide/svelte/icons/log-out";
   import { Skeleton } from "#lib/components/ui/skeleton";
   import { Progress } from "#lib/components/ui/progress";
+  import * as Alert from "#lib/components/ui/alert";
+  import { persisted } from "#lib/persisted";
 
-  let selection = $state<Set<number>>(new Set());
+  const isIds = (v: unknown): v is number[] =>
+    Array.isArray(v) && v.every((n) => typeof n === "number" && Number.isFinite(n));
+
+  class PersistedSelection {
+    #saved = persisted<number[]>("chaff.selection.v1", [], isIds);
+    #value = $state<Set<number>>(new Set(this.#saved.current));
+    get current() {
+      return this.#value;
+    }
+    set current(next: Set<number>) {
+      this.#value = next;
+      this.#saved.current = [...next];
+    }
+  }
+
+  const picked = new PersistedSelection();
   let mode = $state<"list" | "review">("list");
 
   /**
@@ -36,11 +55,11 @@
     await goto("/login", { replace: true });
   }
 
-  const chosen = $derived(session.dialogs.filter((c) => selection.has(c.id)));
+  const chosen = $derived(session.dialogs.filter((c) => picked.current.has(c.id)));
 
   async function leaveNow() {
     await session.leave(chosen);
-    selection = new Set();
+    picked.current = new Set();
     mode = "list";
   }
 
@@ -54,25 +73,29 @@
   <title>chaff — leave the chaff behind</title>
 </svelte:head>
 
-<main class="mx-auto flex min-h-dvh max-w-4xl flex-col gap-6 p-6">
-  <header class="flex items-center justify-between">
-    <h1 class="text-xl font-semibold tracking-tight">chaff</h1>
-    <div class="flex items-center gap-3">
-      {#if gate === "open"}
-        <span class="text-xs text-muted-foreground">
-          {#if session.me}
-            {session.me.username ? `@${session.me.username}` : session.me.name}
-            ·
-          {/if}
-          <button class="hover:text-foreground hover:underline" onclick={signOutAll}>
-            sign out
-          </button>
+<AppBar>
+  {#snippet account()}
+    {#if gate === "open"}
+      {#if session.me}
+        <span class="hidden max-w-40 items-center truncate rounded-md bg-muted px-2.5 text-xs text-muted-foreground sm:inline-flex">
+          {session.me.username ? `@${session.me.username}` : session.me.name}
         </span>
       {/if}
-      <ThemeToggle />
-    </div>
-  </header>
+      <Button
+        variant="ghost"
+        size="sm"
+        class="h-11 gap-1.5 px-2 sm:h-9"
+        onclick={signOutAll}
+        aria-label="Sign out"
+      >
+        <LogOut class="size-4" />
+        <span class="hidden sm:inline">Sign out</span>
+      </Button>
+    {/if}
+  {/snippet}
+</AppBar>
 
+<main class="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6">
   {#if gate === "checking"}
     <div class="flex flex-col items-center gap-3 py-16" aria-busy="true">
       <Skeleton class="h-4 w-48" />
@@ -89,7 +112,7 @@
       </p>
     </div>
   {:else if session.phase === "ready" && mode === "list"}
-    <ChatList dialogs={session.dialogs} {selection} onReview={() => (mode = "review")} />
+    <ChatList dialogs={session.dialogs} bind:selection={picked.current} onReview={() => (mode = "review")} />
   {:else if session.phase === "ready" && mode === "review"}
     <Review chats={chosen} onBack={() => (mode = "list")} onLeave={leaveNow} />
   {:else if session.phase === "leaving"}
@@ -109,8 +132,8 @@
   {/if}
 
   {#if gate === "open" && session.error && session.phase === "ready"}
-    <p class="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-      {session.error}
-    </p>
+    <Alert.Root variant="destructive">
+      <Alert.Description>{session.error}</Alert.Description>
+    </Alert.Root>
   {/if}
 </main>

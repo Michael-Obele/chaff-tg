@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { filterRecords } from '@core/filters';
-	import { SvelteSet } from 'svelte/reactivity';
 	import type { ChatRecord } from '@core/types';
 	import {
 		FLAG_CHOICES,
@@ -13,19 +12,61 @@
 		type PairKey,
 		type WebFilterState
 	} from '#lib/filters';
+	import { persisted } from '#lib/persisted';
 	import { Button } from '#lib/components/ui/button';
 	import { Checkbox } from '#lib/components/ui/checkbox';
 	import { Switch } from '#lib/components/ui/switch';
 	import { Separator } from '#lib/components/ui/separator';
 	import { Badge } from '#lib/components/ui/badge';
 	import { Input } from '#lib/components/ui/input';
+	import { Label } from '#lib/components/ui/label';
+	import { ScrollArea } from '#lib/components/ui/scroll-area';
+	import * as Table from '#lib/components/ui/table';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
 	import SearchXIcon from '@lucide/svelte/icons/search-x';
 
+	interface SavedFilters extends WebFilterState {
+		appliedKeyword: string;
+		onlyMatches: boolean;
+	}
+
+	function defaultFilters(): SavedFilters {
+		return { ...emptyWebFilters(), appliedKeyword: '', onlyMatches: true };
+	}
+
+	function isSavedFilters(v: unknown): v is SavedFilters {
+		if (typeof v !== 'object' || v === null) return false;
+		const o = v as Record<string, unknown>;
+		const str = (k: string) => typeof o[k] === 'string';
+		const strList = (k: string) =>
+			Array.isArray(o[k]) && (o[k] as unknown[]).every((x) => typeof x === 'string');
+		const pairs = o.pairs;
+		return (
+			strList('types') &&
+			str('keyword') &&
+			str('appliedKeyword') &&
+			str('any') &&
+			str('not') &&
+			str('regex') &&
+			str('inactiveDays') &&
+			str('membersMin') &&
+			str('membersMax') &&
+			str('limit') &&
+			typeof o.onlyMatches === 'boolean' &&
+			strList('flags') &&
+			typeof pairs === 'object' &&
+			pairs !== null &&
+			PAIR_DEFS.every((d) => {
+				const p = (pairs as Record<string, unknown>)[d.key];
+				return p === null || typeof p === 'boolean';
+			})
+		);
+	}
+
 	let {
 		dialogs,
-		selection,
+		selection = $bindable(),
 		onReview
 	}: {
 		dialogs: ChatRecord[];
@@ -34,18 +75,15 @@
 	} = $props();
 
 	// ponytail: counts recomputed per render; fine until dialog lists get huge.
-	let filters = $state<WebFilterState>(emptyWebFilters());
-	let onlyMatches = $state(true);
-	// Keyword applies only on Search/Enter — typing alone must not change results.
-	let keyword = $state('');
-	let appliedKeyword = $state('');
+	const saved = persisted<SavedFilters>('chaff.filters.v1', defaultFilters(), isSavedFilters);
+	const filters = $derived(saved.current);
 
 	function applySearch() {
-		appliedKeyword = keyword.trim();
+		filters.appliedKeyword = filters.keyword.trim();
 	}
 	function clearSearch() {
-		keyword = '';
-		appliedKeyword = '';
+		filters.keyword = '';
+		filters.appliedKeyword = '';
 	}
 
 	const regexError = $derived.by(() => {
@@ -59,9 +97,9 @@
 	});
 
 	const rows = $derived.by(() => {
-		if (!onlyMatches) return dialogs.map((chat) => ({ chat, ok: true, why: [] }));
+		if (!filters.onlyMatches) return dialogs.map((chat) => ({ chat, ok: true, why: [] }));
 		// `filterRecords` returns every row with an `ok` flag; accept on `ok`.
-		return filterRecords(dialogs, buildFiltersFrom({ ...filters, keyword: appliedKeyword }), new Date());
+		return filterRecords(dialogs, buildFiltersFrom({ ...filters, keyword: filters.appliedKeyword }), new Date());
 	});
 
 	const shown = $derived(rows.filter((r) => r.ok));
@@ -97,24 +135,21 @@
 	}
 
 	function toggleChat(id: number) {
-		if (selection.has(id)) selection.delete(id);
-		else selection.add(id);
-		selection = new SvelteSet(selection);
+		selection = selection.has(id)
+			? new Set([...selection].filter((x) => x !== id))
+			: new Set([...selection, id]);
 	}
 
 	function selectAllMatches() {
-		selection = new SvelteSet(leaveable.map((r) => r.chat.id));
+		selection = new Set(leaveable.map((r) => r.chat.id));
 	}
 
 	function clearSelection() {
-		selection = new SvelteSet<number>();
+		selection = new Set<number>();
 	}
 
 	function clearFilters() {
-		filters = emptyWebFilters();
-		keyword = '';
-		appliedKeyword = '';
-		onlyMatches = true;
+		saved.current = defaultFilters();
 	}
 
 	function when(iso: string | null): string {
@@ -127,13 +162,13 @@
 	}
 </script>
 
-<div class="flex flex-col gap-3">
+<div class="flex min-w-0 flex-col gap-3">
 {#snippet chip(on: boolean, label: string, onclick: () => void, pressedLabel?: string)}
 		<button
 			type="button"
 			aria-pressed={on}
 			aria-label={pressedLabel ?? label}
-			class="inline-flex min-h-11 items-center rounded-full border px-3 py-1.5 text-xs transition-colors focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none sm:min-h-9 {on
+			class="inline-flex min-h-11 items-center rounded-md border px-3 py-1.5 text-xs transition-colors focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none sm:min-h-9 {on
 				? 'border-primary bg-primary text-primary-foreground'
 				: 'border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground'}"
 			{onclick}
@@ -152,18 +187,18 @@
 			}}
 		>
 			<div class="relative min-w-48 flex-1">
-				<label class="sr-only" for="chat-search">Search by title or @username</label>
+				<Label for="chat-search" class="sr-only">Search by title or @username</Label>
 				<SearchIcon class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-				<input
+				<Input
 					id="chat-search"
 					type="search"
 					autocomplete="off"
 					placeholder="Title or @username (comma-separated for OR)"
-					bind:value={keyword}
-					class="h-11 w-full rounded-md border border-input bg-transparent pr-10 pl-9 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-3 md:text-sm [&::-webkit-search-cancel-button]:hidden"
-					onkeydown={(e) => { if (e.key === 'Escape') keyword = ''; }}
+					bind:value={filters.keyword}
+					class="h-11 pr-10 pl-9 [&::-webkit-search-cancel-button]:hidden"
+					onkeydown={(e) => { if (e.key === 'Escape') filters.keyword = ''; }}
 				/>
-				{#if keyword || appliedKeyword}
+				{#if filters.keyword || filters.appliedKeyword}
 					<Button
 						variant="ghost"
 						size="icon"
@@ -179,11 +214,11 @@
 				<SearchIcon />
 				<span class="hidden sm:inline">Search</span>
 			</Button>
-			<label for="matched-only" class="flex min-h-11 cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-				<Switch id="matched-only" bind:checked={onlyMatches} aria-label="Matched only" />
+			<Label for="matched-only" class="min-h-11 cursor-pointer gap-2 text-xs text-muted-foreground">
+				<Switch id="matched-only" bind:checked={filters.onlyMatches} aria-label="Matched only" />
 				matched only
-			</label>
-			{#if keyword.trim() !== appliedKeyword}
+			</Label>
+			{#if filters.keyword.trim() !== filters.appliedKeyword}
 				<p class="basis-full text-xs text-muted-foreground">Press Search to apply</p>
 			{/if}
 		</form>
@@ -205,7 +240,7 @@
 
 		<div class="flex flex-wrap items-end gap-2">
 			<div class="flex flex-col gap-1">
-				<label for="inactive-days" class="text-xs font-medium text-muted-foreground">Inactive at least (days)</label>
+				<Label for="inactive-days" class="text-xs font-medium text-muted-foreground">Inactive at least (days)</Label>
 				<Input id="inactive-days" type="number" min="0" inputmode="numeric" placeholder="365" class="h-11 w-36 sm:h-9" bind:value={filters.inactiveDays} />
 			</div>
 			{@render chip(filters.inactiveDays === '365', 'Inactive 1y', () => (filters.inactiveDays = filters.inactiveDays === '365' ? '' : '365'))}
@@ -216,22 +251,22 @@
 			<div class="mt-3 flex flex-col gap-3">
 				<div class="grid gap-2 sm:grid-cols-2">
 					<div class="flex flex-col gap-1">
-						<label for="any-words" class="text-xs font-medium text-muted-foreground">Any of these words (comma-separated)</label>
+						<Label for="any-words" class="text-xs font-medium text-muted-foreground">Any of these words (comma-separated)</Label>
 						<Input id="any-words" class="h-11 sm:h-9" placeholder="vip, trade" bind:value={filters.any} />
 					</div>
 					<div class="flex flex-col gap-1">
-						<label for="not-words" class="text-xs font-medium text-muted-foreground">None of these words (comma-separated)</label>
+						<Label for="not-words" class="text-xs font-medium text-muted-foreground">None of these words (comma-separated)</Label>
 						<Input id="not-words" class="h-11 sm:h-9" placeholder="airdrop, promo" bind:value={filters.not} />
 					</div>
 					<div class="flex flex-col gap-1">
-						<label for="title-regex" class="text-xs font-medium text-muted-foreground">Title regex</label>
+						<Label for="title-regex" class="text-xs font-medium text-muted-foreground">Title regex</Label>
 						<Input id="title-regex" class="h-11 font-mono sm:h-9" placeholder="^Rust" bind:value={filters.regex} aria-invalid={regexError} aria-describedby={regexError ? 'regex-error' : undefined} />
 						{#if regexError}
 							<p id="regex-error" class="text-xs text-destructive">Invalid regex</p>
 						{/if}
 					</div>
 					<div class="flex flex-col gap-1">
-						<label for="limit-results" class="text-xs font-medium text-muted-foreground">Limit results</label>
+						<Label for="limit-results" class="text-xs font-medium text-muted-foreground">Limit results</Label>
 						<Input id="limit-results" type="number" min="1" inputmode="numeric" class="h-11 sm:h-9" placeholder="No limit" bind:value={filters.limit} />
 					</div>
 				</div>
@@ -253,11 +288,11 @@
 
 				<div class="flex flex-wrap items-end gap-2">
 					<div class="flex flex-col gap-1">
-						<label for="members-min" class="text-xs font-medium text-muted-foreground">Members min</label>
+						<Label for="members-min" class="text-xs font-medium text-muted-foreground">Members min</Label>
 						<Input id="members-min" type="number" min="0" inputmode="numeric" class="h-11 w-32 sm:h-9" bind:value={filters.membersMin} />
 					</div>
 					<div class="flex flex-col gap-1">
-						<label for="members-max" class="text-xs font-medium text-muted-foreground">Members max</label>
+						<Label for="members-max" class="text-xs font-medium text-muted-foreground">Members max</Label>
 						<Input id="members-max" type="number" min="0" inputmode="numeric" class="h-11 w-32 sm:h-9" bind:value={filters.membersMax} />
 					</div>
 				</div>
@@ -279,53 +314,65 @@
 		</span>
 	</div>
 
-	<div class="max-h-[60vh] overflow-x-hidden overflow-y-auto rounded-md border border-border bg-card">
-		<table class="w-full text-left text-sm">
-			<thead class="sticky top-0 bg-card text-xs text-muted-foreground">
-				<tr>
-					<th class="w-10 p-2"><span class="sr-only">Select</span></th>
-					<th class="p-2 font-medium">Chat</th>
-					<th class="hidden p-2 font-medium sm:table-cell">Type</th>
-					<th class="hidden p-2 text-right font-medium sm:table-cell">Members</th>
-					<th class="px-2 py-3 text-right font-medium">Last</th>
-					<th class="p-2 font-medium">Why</th>
-				</tr>
-			</thead>
-			<tbody>
+	<!-- Viewport needs the max-h, not just the root: height:100% against an auto-height root resolves to content height, so nothing scrolls internally. overflow-x-clip (unlike visible/auto): clips any spill without becoming a scroll box, so the sticky thead pins to the bits viewport. -->
+	<ScrollArea
+		class="w-full min-w-0 max-h-[60vh] rounded-md border border-border bg-card [&_[data-slot=scroll-area-viewport]]:max-h-[60vh] [&_[data-slot=scroll-area-viewport]]:min-w-0 [&_[data-slot=scroll-area-viewport]]:overscroll-contain [&_[data-scroll-area-content]]:min-w-0 [&_[data-slot=table-container]]:min-w-0 [&_[data-slot=table-container]]:overflow-x-clip"
+	>
+		<Table.Root class="w-full table-fixed text-left text-sm">
+			<!-- Fixed layout: columns cannot grow past the card; the title truncates instead. -->
+			<colgroup>
+				<col class="w-10" />
+				<col class="w-[36%] sm:w-[30%]" />
+				<col class="hidden w-[12%] sm:table-column" />
+				<col class="hidden w-[11%] sm:table-column" />
+				<col class="w-14 sm:w-[8%]" />
+				<col />
+			</colgroup>
+			<Table.Header class="sticky top-0 z-10 bg-card text-xs text-muted-foreground">
+				<Table.Row class="hover:bg-transparent">
+					<Table.Head class="h-auto w-10 p-2"><span class="sr-only">Select</span></Table.Head>
+					<Table.Head class="h-auto p-2 font-medium">Chat</Table.Head>
+					<Table.Head class="hidden h-auto p-2 font-medium sm:table-cell">Type</Table.Head>
+					<Table.Head class="hidden h-auto p-2 text-right font-medium sm:table-cell">Members</Table.Head>
+					<Table.Head class="h-auto px-2 py-3 text-right font-medium">Last</Table.Head>
+					<Table.Head class="h-auto p-2 font-medium">Why</Table.Head>
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
 				{#each shown as row (row.chat.id)}
 					{@const chat = row.chat}
 					{@const sel = selection.has(chat.id)}
-					<tr class="border-t border-border {sel ? 'bg-accent' : 'hover:bg-muted/50'}">
-						<td class="px-2 py-3 align-top">
+					<Table.Row class="border-t border-border {sel ? 'bg-accent hover:bg-accent' : ''}">
+						<Table.Cell class="px-2 py-3 align-top">
 							<Checkbox
 								aria-label="Select {chat.title}"
 								checked={sel}
 								disabled={!canLeave(chat)}
 								onCheckedChange={(v) => { if (v !== sel) toggleChat(chat.id); }}
 							/>
-						</td>
-						<td class="min-w-0 px-2 py-3 align-top">
-							<div class="font-medium break-words">{chat.title}</div>
+						</Table.Cell>
+						<Table.Cell class="min-w-0 whitespace-normal px-2 py-3 align-top">
+							<div class="truncate font-medium" title={chat.title}>{chat.title}</div>
 							{#if chat.username}
-								<div class="text-xs text-muted-foreground">@{chat.username}</div>
+								<div class="truncate text-xs text-muted-foreground" title={`@${chat.username}`}>@{chat.username}</div>
 							{/if}
-						</td>
-						<td class="hidden px-2 py-3 align-top text-xs text-muted-foreground sm:table-cell">{chat.type}</td>
-						<td class="hidden px-2 py-3 align-top text-right text-xs tabular-nums sm:table-cell">
+						</Table.Cell>
+						<Table.Cell class="hidden whitespace-normal px-2 py-3 align-top text-xs text-muted-foreground sm:table-cell">{chat.type}</Table.Cell>
+						<Table.Cell class="hidden whitespace-normal px-2 py-3 align-top text-right text-xs tabular-nums sm:table-cell">
 							{chat.members?.toLocaleString() ?? '—'}
-						</td>
-						<td class="p-2 align-top text-right text-xs tabular-nums">{when(chat.lastMessageAt)}</td>
-						<td class="px-2 py-3 align-top">
+						</Table.Cell>
+						<Table.Cell class="whitespace-normal p-2 align-top text-right text-xs tabular-nums">{when(chat.lastMessageAt)}</Table.Cell>
+						<Table.Cell class="min-w-0 whitespace-normal px-2 py-3 align-top">
 							<div class="flex flex-wrap gap-1">
 								{#each row.why as reason (reason)}
-									<Badge variant="secondary">{reason}</Badge>
+									<Badge variant="secondary" class="h-auto max-w-full shrink whitespace-normal break-all">{reason}</Badge>
 								{/each}
 							</div>
-						</td>
-					</tr>
+						</Table.Cell>
+					</Table.Row>
 				{:else}
-					<tr>
-						<td colspan="6" class="p-8">
+					<Table.Row class="hover:bg-transparent">
+						<Table.Cell colspan={6} class="whitespace-normal p-8">
 							{#if dialogs.length > 0}
 								<div class="flex flex-col items-center gap-2 text-center">
 									<SearchXIcon class="size-8 text-muted-foreground" />
@@ -336,12 +383,12 @@
 							{:else}
 								<p class="text-center text-sm text-muted-foreground">No chats returned.</p>
 							{/if}
-						</td>
-					</tr>
+						</Table.Cell>
+					</Table.Row>
 				{/each}
-			</tbody>
-		</table>
-	</div>
+			</Table.Body>
+		</Table.Root>
+	</ScrollArea>
 
 	{#if selection.size}
 		<div class="sticky bottom-0 -mx-2 border-t border-border bg-card p-2 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">

@@ -69,7 +69,6 @@
 	--color-input: var(--input);
 	--color-ring: var(--ring);
 	--radius-md: var(--radius);
-	--radius-lg: calc(var(--radius) + 0.25rem);
 }
 
 @layer base {

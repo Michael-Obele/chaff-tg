@@ -3,8 +3,13 @@
   import { goto } from "$app/navigation";
   import { adminSession, adminSignIn } from "#lib/auth-client";
   import { info, step as trace } from "#lib/log";
-  import ThemeToggle from "#lib/components/ThemeToggle.svelte";
+  import AppBar from "#lib/components/AppBar.svelte";
   import PasswordInput from "#lib/components/PasswordInput.svelte";
+  import * as Card from "#lib/components/ui/card";
+  import { Button } from "#lib/components/ui/button";
+  import { Input } from "#lib/components/ui/input";
+  import { Label } from "#lib/components/ui/label";
+  import * as Alert from "#lib/components/ui/alert";
 
   let email = $state("");
   let password = $state("");
@@ -40,49 +45,49 @@
   <title>chaff — sign in</title>
 </svelte:head>
 
-<main class="mx-auto flex min-h-dvh max-w-4xl flex-col gap-6 p-6">
-  <header class="flex items-center justify-between">
-    <h1 class="text-xl font-semibold tracking-tight">chaff</h1>
-    <ThemeToggle />
-  </header>
+<AppBar />
 
-  <section class="max-w-md space-y-4">
-    <h2 class="text-lg font-semibold">Sign in</h2>
-    <p class="text-sm text-muted-foreground">
-      This deployment has one account. It comes from <code>web/.env</code> and is created by
-      <code>bun run db:seed</code> — there is no sign-up here.
-    </p>
+<main class="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6">
+  <div class="flex w-full max-w-md flex-col gap-4">
+    <Card.Root>
+      <Card.Header>
+        <Card.Title role="heading" aria-level={2}>Sign in</Card.Title>
+        <Card.Description>
+          This deployment has one account. It comes from <code>web/.env</code> and is created by
+          <code>bun run db:seed</code> — there is no sign-up here.
+        </Card.Description>
+      </Card.Header>
+      <Card.Content>
+        <form class="space-y-4" onsubmit={submit}>
+          <div class="space-y-1.5">
+            <Label for="email">Email</Label>
+            <Input
+              id="email"
+              type="email"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              class="h-11"
+              bind:value={email}
+            />
+          </div>
 
-    <form class="space-y-4" onsubmit={submit}>
-      <div class="space-y-1.5">
-        <label class="text-sm font-medium" for="email">Email</label>
-        <input
-          id="email"
-          type="email"
-          autocomplete="username"
-          autocapitalize="none"
-          spellcheck="false"
-          bind:value={email}
-          class="h-10 w-full rounded-md border border-input bg-background px-3 text-sm transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        />
-      </div>
+          <div class="space-y-1.5">
+            <Label for="password">Password</Label>
+            <PasswordInput id="password" autocomplete="current-password" bind:value={password} />
+          </div>
 
-      <div class="space-y-1.5">
-        <label class="text-sm font-medium" for="password">Password</label>
-        <PasswordInput id="password" autocomplete="current-password" bind:value={password} />
-      </div>
+          <Button type="submit" class="h-11 w-full" disabled={!canSubmit || busy}>
+            {busy ? "Signing in…" : "Sign in"}
+          </Button>
+        </form>
+      </Card.Content>
+    </Card.Root>
 
-      <button
-        type="submit"
-        disabled={!canSubmit || busy}
-        class="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
-      >
-        {busy ? "Signing in…" : "Sign in"}
-      </button>
-
-      {#if error}
-        <p class="text-sm text-destructive" role="alert">{error}</p>
-      {/if}
-    </form>
-  </section>
+    {#if error}
+      <Alert.Root variant="destructive">
+        <Alert.Description>{error}</Alert.Description>
+      </Alert.Root>
+    {/if}
+  </div>
 </main>

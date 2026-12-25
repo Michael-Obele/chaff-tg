@@ -18,7 +18,7 @@
   let visible = $state(false);
 </script>
 
-<InputGroup.Root class="h-10">
+<InputGroup.Root class="h-11">
   <InputGroup.Input
     {id}
     type={visible ? "text" : "password"}
@@ -31,6 +31,7 @@
       type="button"
       variant="ghost"
       size="icon-sm"
+      class="size-11"
       aria-label={visible ? "Hide password" : "Show password"}
       aria-pressed={visible}
       onclick={() => (visible = !visible)}

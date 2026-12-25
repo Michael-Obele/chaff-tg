@@ -4,6 +4,11 @@
   import { PHONE } from "#lib/env";
   import { info, step as trace } from "#lib/log";
   import PasswordInput from "#lib/components/PasswordInput.svelte";
+  import * as Card from "#lib/components/ui/card";
+  import * as Alert from "#lib/components/ui/alert";
+  import { Button } from "#lib/components/ui/button";
+  import { Input } from "#lib/components/ui/input";
+  import { Label } from "#lib/components/ui/label";
 
   let value = $state(PHONE);
 
@@ -57,59 +62,63 @@
 </script>
 
 {#if session.phase === "setup" && !session.awaiting}
-  <section class="max-w-md space-y-4">
-    <h2 class="text-lg font-semibold">Connect your account</h2>
-    <p class="text-sm text-muted-foreground">
-      Your session stays in this browser. Nothing is sent to a server.
-    </p>
-    <button
-      class="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
-      onclick={signIn}
-      disabled={!session.credentialsReady}
-    >
-      Sign in with Telegram
-    </button>
-    {#if !session.credentialsReady}
-      <p class="text-sm text-destructive">
-        No Telegram credentials in this build. Fill <code>web/.env</code> and rebuild.
-      </p>
-    {/if}
-  </section>
-{:else}
-  <section class="max-w-md">
-    <form class="space-y-4" onsubmit={submit}>
-      <div class="space-y-1.5">
-        <label class="text-sm font-medium" for="prompt">{copy.label}</label>
-        {#if step === "password"}
-          <PasswordInput
-            id="prompt"
-            autocomplete="current-password"
-            placeholder={copy.placeholder}
-            bind:value
-          />
-        {:else}
-          <input
-            id="prompt"
-            type={copy.type}
-            inputmode={step === "phone" ? "tel" : undefined}
-            autocomplete="one-time-code"
-            placeholder={copy.placeholder}
-            bind:value
-            class="h-10 w-full rounded-md border border-input bg-background px-3 text-sm transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          />
-        {/if}
-        <p class="text-xs text-muted-foreground">{copy.hint}</p>
-      </div>
-      <button
-        type="submit"
-        disabled={!canSubmit}
-        class="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
-      >
-        {copy.action}
-      </button>
-      {#if session.error}
-        <p class="text-sm text-destructive" role="alert">{session.error}</p>
+  <Card.Root class="w-full max-w-md">
+    <Card.Header>
+      <Card.Title role="heading" aria-level={2}>Connect your account</Card.Title>
+      <Card.Description>Your session stays in this browser. Nothing is sent to a server.</Card.Description>
+    </Card.Header>
+    <Card.Content class="space-y-4">
+      <Button class="w-full" onclick={signIn} disabled={!session.credentialsReady}>
+        Sign in with Telegram
+      </Button>
+      {#if !session.credentialsReady}
+        <p class="text-sm text-destructive">
+          No Telegram credentials in this build. Fill <code>web/.env</code> and rebuild.
+        </p>
       {/if}
-    </form>
-  </section>
+    </Card.Content>
+  </Card.Root>
+{:else}
+  <div class="flex w-full max-w-md flex-col gap-4">
+    <Card.Root>
+      <Card.Header>
+        <Card.Title role="heading" aria-level={2}>Telegram sign in</Card.Title>
+      </Card.Header>
+      <Card.Content>
+        <form class="space-y-4" onsubmit={submit}>
+          <div class="space-y-1.5">
+            <Label for="prompt">{copy.label}</Label>
+            {#if step === "password"}
+              <PasswordInput
+                id="prompt"
+                autocomplete="current-password"
+                placeholder={copy.placeholder}
+                bind:value
+              />
+            {:else}
+              <Input
+                id="prompt"
+                type={copy.type}
+                inputmode={step === "phone" ? "tel" : undefined}
+                autocomplete="one-time-code"
+                placeholder={copy.placeholder}
+                class="h-11"
+                bind:value
+              />
+            {/if}
+            <p class="text-xs text-muted-foreground">{copy.hint}</p>
+          </div>
+          <Button type="submit" class="w-full" disabled={!canSubmit}>
+            {copy.action}
+          </Button>
+        </form>
+      </Card.Content>
+    </Card.Root>
+
+    {#if session.error}
+      <Alert.Root variant="destructive">
+        <Alert.Description>{session.error}</Alert.Description>
+      </Alert.Root>
+    {/if}
+  </div>
 {/if}
