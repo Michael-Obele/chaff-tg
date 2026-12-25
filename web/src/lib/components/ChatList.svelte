@@ -22,17 +22,47 @@
 	import { Label } from '#lib/components/ui/label';
 	import { ScrollArea } from '#lib/components/ui/scroll-area';
 	import * as Table from '#lib/components/ui/table';
+	import * as Select from '#lib/components/ui/select';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
 	import SearchXIcon from '@lucide/svelte/icons/search-x';
+	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
+	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
+	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
+
+	type SortKey = 'title' | 'type' | 'members' | 'last';
+	type SortDir = 'asc' | 'desc';
+	interface SortState {
+		key: SortKey;
+		dir: SortDir;
+	}
+
+	const SORT_KEYS: SortKey[] = ['title', 'type', 'members', 'last'];
+
+	function isSortState(v: unknown): v is SortState {
+		if (typeof v !== 'object' || v === null) return false;
+		const o = v as Record<string, unknown>;
+		return (
+			typeof o.key === 'string' &&
+			(SORT_KEYS as string[]).includes(o.key) &&
+			(o.dir === 'asc' || o.dir === 'desc')
+		);
+	}
+
+	// Legacy stored filters predate sort; defaulting it preserves every other filter.
+	function normalizeSavedFilters(v: SavedFilters): SavedFilters {
+		if (v.sort !== null && !isSortState(v.sort)) v.sort = null;
+		return v;
+	}
 
 	interface SavedFilters extends WebFilterState {
 		appliedKeyword: string;
 		onlyMatches: boolean;
+		sort: SortState | null;
 	}
 
 	function defaultFilters(): SavedFilters {
-		return { ...emptyWebFilters(), appliedKeyword: '', onlyMatches: true };
+		return { ...emptyWebFilters(), appliedKeyword: '', onlyMatches: true, sort: null };
 	}
 
 	function isSavedFilters(v: unknown): v is SavedFilters {
@@ -75,7 +105,7 @@
 	} = $props();
 
 	// ponytail: counts recomputed per render; fine until dialog lists get huge.
-	const saved = persisted<SavedFilters>('chaff.filters.v1', defaultFilters(), isSavedFilters);
+	const saved = persisted<SavedFilters>('chaff.filters.v1', defaultFilters(), isSavedFilters, normalizeSavedFilters);
 	const filters = $derived(saved.current);
 
 	function applySearch() {
@@ -102,7 +132,80 @@
 		return filterRecords(dialogs, buildFiltersFrom({ ...filters, keyword: filters.appliedKeyword }), new Date());
 	});
 
-	const shown = $derived(rows.filter((r) => r.ok));
+	function toggleSort(key: SortKey) {
+		filters.sort =
+			filters.sort?.key === key
+				? { key, dir: filters.sort.dir === 'asc' ? 'desc' : 'asc' }
+				: { key, dir: 'asc' };
+	}
+
+	function sortAria(key: SortKey): 'ascending' | 'descending' | undefined {
+		if (filters.sort?.key !== key) return undefined;
+		return filters.sort.dir === 'asc' ? 'ascending' : 'descending';
+	}
+
+	const SORT_OPTIONS: { value: string; label: string }[] = [
+		{ value: 'default', label: 'Default order' },
+		{ value: 'title:asc', label: 'Title A–Z' },
+		{ value: 'title:desc', label: 'Title Z–A' },
+		{ value: 'members:asc', label: 'Members ↑' },
+		{ value: 'members:desc', label: 'Members ↓' },
+		{ value: 'last:desc', label: 'Newest first' },
+		{ value: 'last:asc', label: 'Oldest first' },
+		{ value: 'type:asc', label: 'Type A–Z' },
+		{ value: 'type:desc', label: 'Type Z–A' }
+	];
+
+	const sortSelectValue = $derived(
+		filters.sort && isSortState(filters.sort) ? `${filters.sort.key}:${filters.sort.dir}` : 'default'
+	);
+
+	function setSortFromSelect(value: string) {
+		if (value === 'default') {
+			filters.sort = null;
+			return;
+		}
+		const [key, dir] = value.split(':');
+		if (key && (SORT_KEYS as string[]).includes(key) && (dir === 'asc' || dir === 'desc')) {
+			filters.sort = { key: key as SortKey, dir };
+		}
+	}
+
+	const shown = $derived.by(() => {
+		const filtered = rows.filter((r) => r.ok);
+		const sort = filters.sort;
+		if (!sort || !isSortState(sort)) return filtered;
+		const dir = sort.dir === 'desc' ? -1 : 1;
+		// Null members/lastMessageAt always sort last, either direction: missing is not zero/epoch.
+		// Array.prototype.sort is stable, so ties keep Telegram order.
+		filtered.sort((ra, rb) => {
+			const a = ra.chat;
+			const b = rb.chat;
+			switch (sort.key) {
+				case 'title':
+					return dir * a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+				case 'type':
+					return dir * a.type.localeCompare(b.type, undefined, { sensitivity: 'base' });
+				case 'members': {
+					if (a.members === null && b.members === null) return 0;
+					if (a.members === null) return 1;
+					if (b.members === null) return -1;
+					return dir * (a.members - b.members);
+				}
+				case 'last': {
+					const ta = a.lastMessageAt ? Date.parse(a.lastMessageAt) : Number.NaN;
+					const tb = b.lastMessageAt ? Date.parse(b.lastMessageAt) : Number.NaN;
+					const aNull = Number.isNaN(ta);
+					const bNull = Number.isNaN(tb);
+					if (aNull && bNull) return 0;
+					if (aNull) return 1;
+					if (bNull) return -1;
+					return dir * (ta - tb);
+				}
+			}
+		});
+		return filtered;
+	});
 	const leaveable = $derived(shown.filter((r) => canLeave(r.chat)));
 
 	function countFor(build: () => ReturnType<typeof buildFiltersFrom>): number | null {
@@ -177,6 +280,29 @@
 		</button>
 	{/snippet}
 
+{#snippet sortButton(key: SortKey, label: string, align: 'left' | 'right' = 'left')}
+		{@const active = filters.sort?.key === key}
+		<button
+			type="button"
+			onclick={() => toggleSort(key)}
+			class="inline-flex min-h-11 items-center gap-1 rounded-md px-1.5 py-1 transition-colors focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none hover:text-foreground sm:min-h-9 {align ===
+			'right'
+				? 'w-full justify-end'
+				: ''} {active ? 'text-foreground' : ''}"
+		>
+			{label}
+			{#if active}
+				{#if filters.sort?.dir === 'asc'}
+					<ArrowUpIcon class="size-3.5 shrink-0" aria-hidden="true" />
+				{:else}
+					<ArrowDownIcon class="size-3.5 shrink-0" aria-hidden="true" />
+				{/if}
+			{:else}
+				<ArrowUpDownIcon class="size-3.5 shrink-0 opacity-60" aria-hidden="true" />
+			{/if}
+		</button>
+	{/snippet}
+
 	<section aria-label="Filters" class="flex flex-col gap-3 rounded-md border border-border bg-card p-3">
 		<form
 			role="search"
@@ -218,6 +344,21 @@
 				<Switch id="matched-only" bind:checked={filters.onlyMatches} aria-label="Matched only" />
 				matched only
 			</Label>
+			<div class="min-w-0 basis-40 sm:basis-44">
+				<Label for="chat-sort" class="sr-only">Sort chats</Label>
+				<Select.Root type="single" items={SORT_OPTIONS} value={sortSelectValue} onValueChange={setSortFromSelect}>
+					<Select.Trigger id="chat-sort" type="button" aria-label="Sort chats" class="h-11 w-full min-w-0 rounded-md sm:h-9">
+						<Select.Value placeholder="Sort chats" />
+					</Select.Trigger>
+					<Select.Content class="rounded-md">
+						<Select.Group>
+							{#each SORT_OPTIONS as opt (opt.value)}
+								<Select.Item value={opt.value} label={opt.label}>{opt.label}</Select.Item>
+							{/each}
+						</Select.Group>
+					</Select.Content>
+				</Select.Root>
+			</div>
 			{#if filters.keyword.trim() !== filters.appliedKeyword}
 				<p class="basis-full text-xs text-muted-foreground">Press Search to apply</p>
 			{/if}
@@ -331,10 +472,11 @@
 			<Table.Header class="sticky top-0 z-10 bg-card text-xs text-muted-foreground">
 				<Table.Row class="hover:bg-transparent">
 					<Table.Head class="h-auto w-10 p-2"><span class="sr-only">Select</span></Table.Head>
-					<Table.Head class="h-auto p-2 font-medium">Chat</Table.Head>
-					<Table.Head class="hidden h-auto p-2 font-medium sm:table-cell">Type</Table.Head>
-					<Table.Head class="hidden h-auto p-2 text-right font-medium sm:table-cell">Members</Table.Head>
-					<Table.Head class="h-auto px-2 py-3 text-right font-medium">Last</Table.Head>
+					<!-- Hidden columns are display:none, so their sort buttons leave the tab order on small screens. -->
+					<Table.Head class="h-auto p-2 font-medium" aria-sort={sortAria('title')}>{@render sortButton('title', 'Chat')}</Table.Head>
+					<Table.Head class="hidden h-auto p-2 font-medium sm:table-cell" aria-sort={sortAria('type')}>{@render sortButton('type', 'Type')}</Table.Head>
+					<Table.Head class="hidden h-auto p-2 text-right font-medium sm:table-cell" aria-sort={sortAria('members')}>{@render sortButton('members', 'Members', 'right')}</Table.Head>
+					<Table.Head class="h-auto px-2 py-3 text-right font-medium" aria-sort={sortAria('last')}>{@render sortButton('last', 'Last', 'right')}</Table.Head>
 					<Table.Head class="h-auto p-2 font-medium">Why</Table.Head>
 				</Table.Row>
 			</Table.Header>
